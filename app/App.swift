@@ -5,7 +5,7 @@
 //   Ableton Live opens in the Arrangement View (v6, Ableton.swift; "switching to the right view is mandatory").
 // CLOSING, the THINGS list below, one row each in the window:
 //   1. Speechify's Home window: Speechify's menu-bar app opens it at every launch and has no setting to stop it; closed
-//      at start and for 30 s after every launch of Speechify, so the app lives in the menu bar only.
+//      at start and for 3 minutes after every launch of Speechify (until it is closed once), so the app lives in the menu bar only.
 //   2. The "Login Item Added" banner of macOS ("… will open automatically when you log in"): closed 3 s after it shows
 //      (Marko, 22.10.2026).
 //   3. The "Disk Not Ejected Properly" banner (Eject "NO NAME" before disconnecting…): closed 3 s after it shows
@@ -22,11 +22,11 @@ import SwiftUI
 import AppKit
 import ApplicationServices
 
-let VERSION = 13
+let VERSION = 14
 let RELEASES = "https://github.com/markoboskoauroville/OPENING_AND_CLOSING/releases/latest"
 let SPEECHIFY = "com.cliffweitzman.speechifymacagent"
 let NOTIFICATIONS = "com.apple.notificationcenterui"
-let WATCH_FOR: TimeInterval = 30
+let WATCH_FOR: TimeInterval = 180     // 26.12.2026: at login after a restart the Mac is slow and the window can come later than 30 s
 let BANNER_AFTER: TimeInterval = 3
 
 let GREEN = Color(red: 0x33/255, green: 0xD1/255, blue: 0x7A/255)
@@ -44,7 +44,7 @@ struct Thing: Identifiable {
     let id: String, name: String, how: String
 }
 let THINGS = [
-    Thing(id: "speechify", name: "SPEECHIFY'S HOME WINDOW", how: "closed within 30 s of every Speechify launch"),
+    Thing(id: "speechify", name: "SPEECHIFY'S HOME WINDOW", how: "closed when it appears, watched for 3 minutes after every Speechify launch"),
     Thing(id: "loginitem", name: "\"LOGIN ITEM ADDED\" BANNER", how: "closed 3 s after it shows"),
     Thing(id: "diskeject", name: "\"DISK NOT EJECTED PROPERLY\" BANNER", how: "closed 3 s after it shows"),
 ]

@@ -71,3 +71,11 @@ inside OPENING each application is a folder too (Chrome profiles, Ableton Live).
 opens or closes one; closed, it shows a one-line summary ("1 ticked", "3 of 3 ON"), and its ON / OFF stays on the right.
 The state is kept between starts (UserDefaults `folder.<key>`); first start: OPENING and CLOSING open, the applications
 closed. `--snapshot <dir>` draws the window in three folder states to PNGs and quits (a test that shows no window).
+
+## 26.12.2026: v14, Speechify's window watched for 3 minutes
+Marko, 26.12.2026: "Create a daemon which detects when Speechify is opened, and its splash screen closes automatically." That is
+this app. Tested with Speechify 3.30.0: the Home window (AXStandardWindow 860x843) comes 0.7 s after launch and is closed within
+0.3 s. The only gap found: WATCH_FOR was 30 s, too short at login after a restart (both start in the same second, the Mac is
+slow). Now 180 s, ending at the first close. /Applications had v12 until today. v14 is built and signed on this Mac (rule of
+25.12.2026) and released by hand with gh; the workflow build.yml still builds on GitHub at a push without [skip ci]: move it to
+a local publish.sh in the next version.
