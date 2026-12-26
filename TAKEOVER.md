@@ -8,6 +8,7 @@
 - The bundle id stays `community.auroville.speechifysplashcloser` (from before the rename) so the Accessibility grant
   carries over; the star's row key stays `speechify` (star-running.json, star-order.json know it by that).
 - Speechify's bundle id is `com.cliffweitzman.speechifymacagent`; only its windows with subrole AXStandardWindow are closed.
+  v15 (26.12.2026, his word: "Daemon must detect when Speechify started any time, even after five hours after login"): no time limit and no launch event; a 0.5 s timer looks at every running copy (pid) until its window was closed, then 10 s more (SPLASH_GRACE); after that a Home window he opens himself stays. Measured: closer restarted, Home window opened 20 s later, gone in under 0.5 s; opened again after the grace, it stayed.
 - Banners: Notification Center (`com.apple.notificationcenterui`) is read every second. Each notification is an
   AXButton with subrole AXNotificationCenterBanner or AXNotificationCenterAlert, its description
   "<sender>, <title>, <body>" (the login one: "Login Items, Login Item Added, …"; the disk one contains "Disk Not Ejected Properly"); `Closer.bannerKind` maps a description to its THINGS row, and each row has its own ON / OFF, and a named action

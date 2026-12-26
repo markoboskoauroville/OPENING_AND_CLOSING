@@ -5,7 +5,9 @@
 //   Ableton Live opens in the Arrangement View (v6, Ableton.swift; "switching to the right view is mandatory").
 // CLOSING, the THINGS list below, one row each in the window:
 //   1. Speechify's Home window: Speechify's menu-bar app opens it at every launch and has no setting to stop it; closed
-//      at start and for 3 minutes after every launch of Speechify (until it is closed once), so the app lives in the menu bar only.
+//      whenever Speechify is running, however long after login it started: every running copy is watched until its
+//      window was closed once (v15, Marko 26.12.2026: "Daemon must detect when Speechify started any time, even after
+//      five hours after login, and then close this thing"), so the app lives in the menu bar only.
 //   2. The "Login Item Added" banner of macOS ("… will open automatically when you log in"): closed 3 s after it shows
 //      (Marko, 22.10.2026).
 //   3. The "Disk Not Ejected Properly" banner (Eject "NO NAME" before disconnecting…): closed 3 s after it shows
@@ -22,11 +24,11 @@ import SwiftUI
 import AppKit
 import ApplicationServices
 
-let VERSION = 14
+let VERSION = 15
 let RELEASES = "https://github.com/markoboskoauroville/OPENING_AND_CLOSING/releases/latest"
 let SPEECHIFY = "com.cliffweitzman.speechifymacagent"
 let NOTIFICATIONS = "com.apple.notificationcenterui"
-let WATCH_FOR: TimeInterval = 180     // 26.12.2026: at login after a restart the Mac is slow and the window can come later than 30 s
+let SPLASH_GRACE: TimeInterval = 10   // after the first close a copy of Speechify is watched this much longer (the window can come back while it loads)
 let BANNER_AFTER: TimeInterval = 3
 
 let GREEN = Color(red: 0x33/255, green: 0xD1/255, blue: 0x7A/255)
@@ -44,7 +46,7 @@ struct Thing: Identifiable {
     let id: String, name: String, how: String
 }
 let THINGS = [
-    Thing(id: "speechify", name: "SPEECHIFY'S HOME WINDOW", how: "closed when it appears, watched for 3 minutes after every Speechify launch"),
+    Thing(id: "speechify", name: "SPEECHIFY'S HOME WINDOW", how: "closed when it appears, whenever Speechify starts, no time limit"),
     Thing(id: "loginitem", name: "\"LOGIN ITEM ADDED\" BANNER", how: "closed 3 s after it shows"),
     Thing(id: "diskeject", name: "\"DISK NOT EJECTED PROPERLY\" BANNER", how: "closed 3 s after it shows"),
 ]
@@ -81,16 +83,13 @@ final class Closer: ObservableObject {
         prepareChrome()
         // at login (the star passes --login) no Accessibility dialog: the window says it when he opens it
         _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: !CommandLine.arguments.contains("--login")] as CFDictionary)
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
-            if (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier == SPEECHIFY { self?.huntStart() }
-        }
         // read again every 2 s, published only when it changed (the window redraws only then)
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             let t = AXIsProcessTrusted(); if t != self?.trusted { self?.trusted = t }
         }
         // banners make no event of their own: Notification Center is looked at every second (a few AX calls)
         bannerWatch = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.banners() }
-        huntStart()                                   // at start: the splash may be up already
+        huntStart()                                   // from the start and for as long as the app lives
     }
     func set(_ id: String, _ v: Bool) { on[id] = v; UserDefaults.standard.set(v, forKey: "on." + id) }
     // FOLDERS: open or closed, kept between starts; OPENING and CLOSING start open, the applications inside start closed
@@ -148,9 +147,9 @@ final class Closer: ObservableObject {
     }
 
     // 1. Speechify's Home window: its standard windows, through their close buttons
-    @discardableResult func closeSpeechify() -> Int {
+    @discardableResult func closeSpeechify(pid: pid_t? = nil) -> Int {
         var n = 0
-        for app in NSRunningApplication.runningApplications(withBundleIdentifier: SPEECHIFY) {
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: SPEECHIFY) where pid == nil || app.processIdentifier == pid {
             for w in attr(AXUIElementCreateApplication(app.processIdentifier), kAXWindowsAttribute) as? [AXUIElement] ?? [] {
                 guard (attr(w, kAXSubroleAttribute) as? String) == kAXStandardWindowSubrole,
                       let b = attr(w, kAXCloseButtonAttribute), CFGetTypeID(b) == AXUIElementGetTypeID() else { continue }
@@ -160,13 +159,21 @@ final class Closer: ObservableObject {
         if n > 0 { last["speechify"] = Date() }
         return n
     }
+    // The watch never ends and leans on no launch event: twice a second every running copy of Speechify that has not
+    // had its window closed yet is looked at (one accessibility call). A copy is finished SPLASH_GRACE seconds after its
+    // first close, so a Home window he opens himself later stays open; a new start of Speechify is a new pid, watched again.
+    private var splashClosed: [pid_t: Date] = [:]
     func huntStart() {
         hunt?.invalidate()
         guard on["speechify"] == true else { return }
-        let until = Date().addingTimeInterval(WATCH_FOR)
-        hunt = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] t in
-            guard let self = self else { t.invalidate(); return }
-            if self.closeSpeechify() > 0 || Date() > until { t.invalidate() }
+        hunt = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            let pids = NSRunningApplication.runningApplications(withBundleIdentifier: SPEECHIFY).map { $0.processIdentifier }
+            self.splashClosed = self.splashClosed.filter { pids.contains($0.key) }
+            for pid in pids {
+                if let t = self.splashClosed[pid], Date().timeIntervalSince(t) > SPLASH_GRACE { continue }
+                if self.closeSpeechify(pid: pid) > 0, self.splashClosed[pid] == nil { self.splashClosed[pid] = Date() }
+            }
         }
     }
 
